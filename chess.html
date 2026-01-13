@@ -1,0 +1,802 @@
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Шахматы и Шашки</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #ffffff;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 600px;
+            width: 100%;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+
+        h1 {
+            color: #333;
+            font-size: 28px;
+            margin-bottom: 15px;
+        }
+
+        .controls {
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+
+        button {
+            padding: 10px 20px;
+            background: #333;
+            color: white;
+            border: none;
+            cursor: pointer;
+            font-size: 14px;
+            transition: background 0.2s;
+        }
+
+        button:hover {
+            background: #555;
+        }
+
+        button.active {
+            background: #000;
+        }
+
+        .info {
+            text-align: center;
+            margin-bottom: 15px;
+            font-size: 16px;
+            color: #333;
+            min-height: 24px;
+        }
+
+        .board {
+            display: grid;
+            grid-template-columns: repeat(8, 1fr);
+            gap: 0;
+            max-width: 560px;
+            margin: 0 auto;
+            border: 2px solid #333;
+            aspect-ratio: 1;
+        }
+
+        .cell {
+            aspect-ratio: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: clamp(24px, 5vw, 40px);
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .cell.white {
+            background: #f0f0f0;
+        }
+
+        .cell.black {
+            background: #888;
+        }
+
+        .cell.selected {
+            background: #4a90e2 !important;
+        }
+
+        .cell.possible-move {
+            background: #90c890 !important;
+        }
+
+        .cell:hover {
+            opacity: 0.8;
+        }
+
+        .game-container {
+            display: none;
+        }
+
+        .game-container.active {
+            display: block;
+        }
+
+        .mode-selector {
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+            margin-bottom: 15px;
+        }
+
+        .mode-selector button {
+            background: #666;
+        }
+
+        .mode-selector button.active {
+            background: #333;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>Шахматы и Шашки</h1>
+            <div class="controls">
+                <button onclick="switchGame('chess')">Шахматы</button>
+                <button onclick="switchGame('checkers')">Шашки</button>
+                <button onclick="resetGame()">Новая игра</button>
+            </div>
+        </div>
+
+        <div id="chess-game" class="game-container active">
+            <div class="mode-selector">
+                <button onclick="setChessMode('pvp')" class="active" id="chess-pvp-btn">Игрок vs Игрок</button>
+                <button onclick="setChessMode('bot')" id="chess-bot-btn">Игрок vs Бот</button>
+            </div>
+            <div class="mode-selector" id="chess-side-selector" style="display: none;">
+                <button onclick="setChessSide('white')" class="active" id="chess-white-btn">Играть белыми</button>
+                <button onclick="setChessSide('black')" id="chess-black-btn">Играть черными</button>
+            </div>
+            <div class="info" id="chess-info">Ход белых</div>
+            <div class="board" id="chess-board"></div>
+        </div>
+
+        <div id="checkers-game" class="game-container">
+            <div class="mode-selector">
+                <button onclick="setCheckersMode('pvp')" class="active" id="checkers-pvp-btn">Игрок vs Игрок</button>
+                <button onclick="setCheckersMode('bot')" id="checkers-bot-btn">Игрок vs Бот</button>
+            </div>
+            <div class="mode-selector" id="checkers-side-selector" style="display: none;">
+                <button onclick="setCheckersSide('red')" class="active" id="checkers-red-btn">Играть красными</button>
+                <button onclick="setCheckersSide('black')" id="checkers-black-btn">Играть черными</button>
+            </div>
+            <div class="info" id="checkers-info">Ход красных</div>
+            <div class="board" id="checkers-board"></div>
+        </div>
+    </div>
+
+    <script>
+        // === ГЛОБАЛЬНЫЕ ПЕРЕМЕННЫЕ ===
+        let currentGame = 'chess';
+        let chessMode = 'pvp';
+        let checkersMode = 'pvp';
+        let chessPlayerSide = 'white';
+        let checkersPlayerSide = 'red';
+
+        // === ШАХМАТЫ ===
+        let chessBoard = [];
+        let chessCurrentPlayer = 'white';
+        let selectedPiece = null;
+        let possibleMoves = [];
+
+        const chessPieces = {
+            white: { king: '♔', queen: '♕', rook: '♖', bishop: '♗', knight: '♘', pawn: '♙' },
+            black: { king: '♚', queen: '♛', rook: '♜', bishop: '♝', knight: '♞', pawn: '♟' }
+        };
+
+        function initChess() {
+            chessBoard = Array(8).fill(null).map(() => Array(8).fill(null));
+            
+            // Черные фигуры
+            chessBoard[0] = [
+                {type: 'rook', color: 'black'}, {type: 'knight', color: 'black'}, 
+                {type: 'bishop', color: 'black'}, {type: 'queen', color: 'black'},
+                {type: 'king', color: 'black'}, {type: 'bishop', color: 'black'}, 
+                {type: 'knight', color: 'black'}, {type: 'rook', color: 'black'}
+            ];
+            for (let i = 0; i < 8; i++) {
+                chessBoard[1][i] = {type: 'pawn', color: 'black'};
+            }
+            
+            // Белые фигуры
+            for (let i = 0; i < 8; i++) {
+                chessBoard[6][i] = {type: 'pawn', color: 'white'};
+            }
+            chessBoard[7] = [
+                {type: 'rook', color: 'white'}, {type: 'knight', color: 'white'}, 
+                {type: 'bishop', color: 'white'}, {type: 'queen', color: 'white'},
+                {type: 'king', color: 'white'}, {type: 'bishop', color: 'white'}, 
+                {type: 'knight', color: 'white'}, {type: 'rook', color: 'white'}
+            ];
+            
+            chessCurrentPlayer = 'white';
+            selectedPiece = null;
+            possibleMoves = [];
+            renderChess();
+        }
+
+        function renderChess() {
+            const board = document.getElementById('chess-board');
+            board.innerHTML = '';
+            
+            for (let row = 0; row < 8; row++) {
+                for (let col = 0; col < 8; col++) {
+                    const cell = document.createElement('div');
+                    cell.className = 'cell ' + ((row + col) % 2 === 0 ? 'white' : 'black');
+                    cell.dataset.row = row;
+                    cell.dataset.col = col;
+                    
+                    const piece = chessBoard[row][col];
+                    if (piece) {
+                        cell.textContent = chessPieces[piece.color][piece.type];
+                    }
+                    
+                    if (selectedPiece && selectedPiece.row === row && selectedPiece.col === col) {
+                        cell.classList.add('selected');
+                    }
+                    
+                    if (possibleMoves.some(m => m.row === row && m.col === col)) {
+                        cell.classList.add('possible-move');
+                    }
+                    
+                    cell.addEventListener('click', () => handleChessClick(row, col));
+                    board.appendChild(cell);
+                }
+            }
+            
+            updateChessInfo();
+        }
+
+        function handleChessClick(row, col) {
+            if (chessMode === 'bot' && chessCurrentPlayer !== chessPlayerSide) return;
+
+            const piece = chessBoard[row][col];
+            
+            if (selectedPiece) {
+                if (possibleMoves.some(m => m.row === row && m.col === col)) {
+                    // Проверяем, не оставит ли ход короля под шахом
+                    const fromRow = selectedPiece.row;
+                    const fromCol = selectedPiece.col;
+                    const movingPiece = chessBoard[fromRow][fromCol];
+                    const capturedPiece = chessBoard[row][col];
+                    
+                    // Симулируем ход
+                    chessBoard[row][col] = movingPiece;
+                    chessBoard[fromRow][fromCol] = null;
+                    
+                    const wouldBeInCheck = isInCheck(chessCurrentPlayer);
+                    
+                    // Отменяем ход
+                    chessBoard[fromRow][fromCol] = movingPiece;
+                    chessBoard[row][col] = capturedPiece;
+                    
+                    if (wouldBeInCheck) {
+                        alert('Нельзя подставить короля под шах!');
+                        selectedPiece = null;
+                        possibleMoves = [];
+                        renderChess();
+                        return;
+                    }
+                    
+                    makeChessMove(fromRow, fromCol, row, col);
+                    selectedPiece = null;
+                    possibleMoves = [];
+                    
+                    if (chessMode === 'bot' && chessCurrentPlayer !== chessPlayerSide) {
+                        setTimeout(makeChessBotMove, 500);
+                    }
+                } else if (piece && piece.color === chessCurrentPlayer) {
+                    selectedPiece = {row, col};
+                    possibleMoves = getChessPossibleMoves(row, col);
+                } else {
+                    selectedPiece = null;
+                    possibleMoves = [];
+                }
+            } else if (piece && piece.color === chessCurrentPlayer) {
+                selectedPiece = {row, col};
+                possibleMoves = getChessPossibleMoves(row, col);
+            }
+            
+            renderChess();
+        }
+
+        function makeChessMove(fromRow, fromCol, toRow, toCol) {
+            chessBoard[toRow][toCol] = chessBoard[fromRow][fromCol];
+            chessBoard[fromRow][fromCol] = null;
+            chessCurrentPlayer = chessCurrentPlayer === 'white' ? 'black' : 'white';
+            
+            // Проверка шаха и мата
+            checkChessGameState();
+        }
+        
+        function findKing(color) {
+            for (let row = 0; row < 8; row++) {
+                for (let col = 0; col < 8; col++) {
+                    const piece = chessBoard[row][col];
+                    if (piece && piece.type === 'king' && piece.color === color) {
+                        return {row, col};
+                    }
+                }
+            }
+            return null;
+        }
+        
+        function isSquareUnderAttack(row, col, byColor) {
+            for (let r = 0; r < 8; r++) {
+                for (let c = 0; c < 8; c++) {
+                    const piece = chessBoard[r][c];
+                    if (piece && piece.color === byColor) {
+                        const moves = getChessPossibleMoves(r, c);
+                        if (moves.some(m => m.row === row && m.col === col)) {
+                            return true;
+                        }
+                    }
+                }
+            }
+            return false;
+        }
+        
+        function isInCheck(color) {
+            const king = findKing(color);
+            if (!king) return false;
+            
+            const enemyColor = color === 'white' ? 'black' : 'white';
+            return isSquareUnderAttack(king.row, king.col, enemyColor);
+        }
+        
+        function hasLegalMoves(color) {
+            for (let row = 0; row < 8; row++) {
+                for (let col = 0; col < 8; col++) {
+                    const piece = chessBoard[row][col];
+                    if (piece && piece.color === color) {
+                        const moves = getChessPossibleMoves(row, col);
+                        for (let move of moves) {
+                            // Симулируем ход
+                            const originalPiece = chessBoard[move.row][move.col];
+                            chessBoard[move.row][move.col] = piece;
+                            chessBoard[row][col] = null;
+                            
+                            const inCheck = isInCheck(color);
+                            
+                            // Отменяем ход
+                            chessBoard[row][col] = piece;
+                            chessBoard[move.row][move.col] = originalPiece;
+                            
+                            if (!inCheck) return true;
+                        }
+                    }
+                }
+            }
+            return false;
+        }
+        
+        function checkChessGameState() {
+            const inCheck = isInCheck(chessCurrentPlayer);
+            const hasLegal = hasLegalMoves(chessCurrentPlayer);
+            
+            if (inCheck && !hasLegal) {
+                const winner = chessCurrentPlayer === 'white' ? 'черные' : 'белые';
+                setTimeout(() => {
+                    alert(`Мат! Победили ${winner}!`);
+                }, 100);
+            } else if (!hasLegal) {
+                setTimeout(() => {
+                    alert('Пат! Ничья!');
+                }, 100);
+            }
+        }
+
+        function makeChessBotMove() {
+            const botColor = chessPlayerSide === 'white' ? 'black' : 'white';
+            const allMoves = [];
+            for (let row = 0; row < 8; row++) {
+                for (let col = 0; col < 8; col++) {
+                    const piece = chessBoard[row][col];
+                    if (piece && piece.color === botColor) {
+                        const moves = getChessPossibleMoves(row, col);
+                        moves.forEach(move => {
+                            // Проверяем, не оставит ли ход короля под шахом
+                            const capturedPiece = chessBoard[move.row][move.col];
+                            chessBoard[move.row][move.col] = piece;
+                            chessBoard[row][col] = null;
+                            
+                            const wouldBeInCheck = isInCheck(botColor);
+                            
+                            chessBoard[row][col] = piece;
+                            chessBoard[move.row][move.col] = capturedPiece;
+                            
+                            if (!wouldBeInCheck) {
+                                allMoves.push({from: {row, col}, to: move});
+                            }
+                        });
+                    }
+                }
+            }
+            
+            if (allMoves.length > 0) {
+                const randomMove = allMoves[Math.floor(Math.random() * allMoves.length)];
+                makeChessMove(randomMove.from.row, randomMove.from.col, randomMove.to.row, randomMove.to.col);
+                renderChess();
+            }
+        }
+
+        function getChessPossibleMoves(row, col) {
+            const piece = chessBoard[row][col];
+            if (!piece) return [];
+            
+            const moves = [];
+            const type = piece.type;
+            const color = piece.color;
+            const direction = color === 'white' ? -1 : 1;
+            
+            switch(type) {
+                case 'pawn':
+                    // Вперед на одну клетку
+                    if (row + direction >= 0 && row + direction < 8 && !chessBoard[row + direction][col]) {
+                        moves.push({row: row + direction, col});
+                    }
+                    // Вперед на две клетки с начальной позиции
+                    if ((color === 'white' && row === 6) || (color === 'black' && row === 1)) {
+                        if (!chessBoard[row + direction][col] && !chessBoard[row + 2 * direction][col]) {
+                            moves.push({row: row + 2 * direction, col});
+                        }
+                    }
+                    // Взятие по диагонали
+                    [-1, 1].forEach(dc => {
+                        const newCol = col + dc;
+                        if (newCol >= 0 && newCol < 8 && row + direction >= 0 && row + direction < 8) {
+                            const target = chessBoard[row + direction][newCol];
+                            if (target && target.color !== color) {
+                                moves.push({row: row + direction, col: newCol});
+                            }
+                        }
+                    });
+                    break;
+                    
+                case 'rook':
+                    addLineMoves(moves, row, col, color, [[1,0], [-1,0], [0,1], [0,-1]]);
+                    break;
+                    
+                case 'bishop':
+                    addLineMoves(moves, row, col, color, [[1,1], [1,-1], [-1,1], [-1,-1]]);
+                    break;
+                    
+                case 'queen':
+                    addLineMoves(moves, row, col, color, [[1,0], [-1,0], [0,1], [0,-1], [1,1], [1,-1], [-1,1], [-1,-1]]);
+                    break;
+                    
+                case 'knight':
+                    [[2,1], [2,-1], [-2,1], [-2,-1], [1,2], [1,-2], [-1,2], [-1,-2]].forEach(([dr, dc]) => {
+                        const newRow = row + dr;
+                        const newCol = col + dc;
+                        if (newRow >= 0 && newRow < 8 && newCol >= 0 && newCol < 8) {
+                            const target = chessBoard[newRow][newCol];
+                            if (!target || target.color !== color) {
+                                moves.push({row: newRow, col: newCol});
+                            }
+                        }
+                    });
+                    break;
+                    
+                case 'king':
+                    [[1,0], [-1,0], [0,1], [0,-1], [1,1], [1,-1], [-1,1], [-1,-1]].forEach(([dr, dc]) => {
+                        const newRow = row + dr;
+                        const newCol = col + dc;
+                        if (newRow >= 0 && newRow < 8 && newCol >= 0 && newCol < 8) {
+                            const target = chessBoard[newRow][newCol];
+                            if (!target || target.color !== color) {
+                                moves.push({row: newRow, col: newCol});
+                            }
+                        }
+                    });
+                    break;
+            }
+            
+            return moves;
+        }
+
+        function addLineMoves(moves, row, col, color, directions) {
+            directions.forEach(([dr, dc]) => {
+                let newRow = row + dr;
+                let newCol = col + dc;
+                while (newRow >= 0 && newRow < 8 && newCol >= 0 && newCol < 8) {
+                    const target = chessBoard[newRow][newCol];
+                    if (!target) {
+                        moves.push({row: newRow, col: newCol});
+                    } else {
+                        if (target.color !== color) {
+                            moves.push({row: newRow, col: newCol});
+                        }
+                        break;
+                    }
+                    newRow += dr;
+                    newCol += dc;
+                }
+            });
+        }
+
+        function updateChessInfo() {
+            const info = document.getElementById('chess-info');
+            let text = chessCurrentPlayer === 'white' ? 'Ход белых' : 'Ход черных';
+            
+            if (isInCheck(chessCurrentPlayer)) {
+                text += ' - ШАХ!';
+            }
+            
+            info.textContent = text;
+        }
+
+        function setChessMode(mode) {
+            chessMode = mode;
+            document.getElementById('chess-pvp-btn').classList.toggle('active', mode === 'pvp');
+            document.getElementById('chess-bot-btn').classList.toggle('active', mode === 'bot');
+            document.getElementById('chess-side-selector').style.display = mode === 'bot' ? 'flex' : 'none';
+            initChess();
+            
+            // Если бот ходит первым
+            if (mode === 'bot' && chessPlayerSide === 'black') {
+                setTimeout(makeChessBotMove, 500);
+            }
+        }
+        
+        function setChessSide(side) {
+            chessPlayerSide = side;
+            document.getElementById('chess-white-btn').classList.toggle('active', side === 'white');
+            document.getElementById('chess-black-btn').classList.toggle('active', side === 'black');
+            initChess();
+            
+            // Если выбрали играть черными, бот делает первый ход
+            if (chessMode === 'bot' && side === 'black') {
+                setTimeout(makeChessBotMove, 500);
+            }
+        }
+
+        // === ШАШКИ ===
+        let checkersBoard = [];
+        let checkersCurrentPlayer = 'red';
+        let selectedChecker = null;
+        let checkersPossibleMoves = [];
+
+        function initCheckers() {
+            checkersBoard = Array(8).fill(null).map(() => Array(8).fill(null));
+            
+            // Красные шашки (сверху)
+            for (let row = 0; row < 3; row++) {
+                for (let col = 0; col < 8; col++) {
+                    if ((row + col) % 2 === 1) {
+                        checkersBoard[row][col] = {color: 'red', king: false};
+                    }
+                }
+            }
+            
+            // Черные шашки (снизу)
+            for (let row = 5; row < 8; row++) {
+                for (let col = 0; col < 8; col++) {
+                    if ((row + col) % 2 === 1) {
+                        checkersBoard[row][col] = {color: 'black', king: false};
+                    }
+                }
+            }
+            
+            checkersCurrentPlayer = 'red';
+            selectedChecker = null;
+            checkersPossibleMoves = [];
+            renderCheckers();
+        }
+
+        function renderCheckers() {
+            const board = document.getElementById('checkers-board');
+            board.innerHTML = '';
+            
+            for (let row = 0; row < 8; row++) {
+                for (let col = 0; col < 8; col++) {
+                    const cell = document.createElement('div');
+                    cell.className = 'cell ' + ((row + col) % 2 === 0 ? 'white' : 'black');
+                    cell.dataset.row = row;
+                    cell.dataset.col = col;
+                    
+                    const checker = checkersBoard[row][col];
+                    if (checker) {
+                        cell.textContent = checker.king ? 
+                            (checker.color === 'red' ? '🔴' : '⚫') : 
+                            (checker.color === 'red' ? '🔴' : '⚫');
+                        cell.style.fontSize = checker.king ? '45px' : '35px';
+                    }
+                    
+                    if (selectedChecker && selectedChecker.row === row && selectedChecker.col === col) {
+                        cell.classList.add('selected');
+                    }
+                    
+                    if (checkersPossibleMoves.some(m => m.row === row && m.col === col)) {
+                        cell.classList.add('possible-move');
+                    }
+                    
+                    cell.addEventListener('click', () => handleCheckersClick(row, col));
+                    board.appendChild(cell);
+                }
+            }
+            
+            updateCheckersInfo();
+        }
+
+        function handleCheckersClick(row, col) {
+            if (checkersMode === 'bot' && checkersCurrentPlayer !== checkersPlayerSide) return;
+
+            const checker = checkersBoard[row][col];
+            
+            if (selectedChecker) {
+                const move = checkersPossibleMoves.find(m => m.row === row && m.col === col);
+                if (move) {
+                    makeCheckersMove(selectedChecker.row, selectedChecker.col, row, col, move.capture);
+                    selectedChecker = null;
+                    checkersPossibleMoves = [];
+                    
+                    if (checkersMode === 'bot' && checkersCurrentPlayer !== checkersPlayerSide) {
+                        setTimeout(makeCheckersBotMove, 500);
+                    }
+                } else if (checker && checker.color === checkersCurrentPlayer) {
+                    selectedChecker = {row, col};
+                    checkersPossibleMoves = getCheckersPossibleMoves(row, col);
+                } else {
+                    selectedChecker = null;
+                    checkersPossibleMoves = [];
+                }
+            } else if (checker && checker.color === checkersCurrentPlayer) {
+                selectedChecker = {row, col};
+                checkersPossibleMoves = getCheckersPossibleMoves(row, col);
+            }
+            
+            renderCheckers();
+        }
+
+        function makeCheckersMove(fromRow, fromCol, toRow, toCol, capture) {
+            checkersBoard[toRow][toCol] = checkersBoard[fromRow][fromCol];
+            checkersBoard[fromRow][fromCol] = null;
+            
+            if (capture) {
+                checkersBoard[capture.row][capture.col] = null;
+            }
+            
+            // Превращение в дамку
+            if (checkersBoard[toRow][toCol].color === 'red' && toRow === 7) {
+                checkersBoard[toRow][toCol].king = true;
+            }
+            if (checkersBoard[toRow][toCol].color === 'black' && toRow === 0) {
+                checkersBoard[toRow][toCol].king = true;
+            }
+            
+            checkersCurrentPlayer = checkersCurrentPlayer === 'red' ? 'black' : 'red';
+        }
+
+        function makeCheckersBotMove() {
+            const botColor = checkersPlayerSide === 'red' ? 'black' : 'red';
+            const allMoves = [];
+            for (let row = 0; row < 8; row++) {
+                for (let col = 0; col < 8; col++) {
+                    const checker = checkersBoard[row][col];
+                    if (checker && checker.color === botColor) {
+                        const moves = getCheckersPossibleMoves(row, col);
+                        moves.forEach(move => {
+                            allMoves.push({from: {row, col}, to: move});
+                        });
+                    }
+                }
+            }
+            
+            if (allMoves.length > 0) {
+                // Приоритет ходам со взятием
+                const captureMoves = allMoves.filter(m => m.to.capture);
+                const moveToMake = captureMoves.length > 0 ? 
+                    captureMoves[Math.floor(Math.random() * captureMoves.length)] :
+                    allMoves[Math.floor(Math.random() * allMoves.length)];
+                    
+                makeCheckersMove(moveToMake.from.row, moveToMake.from.col, 
+                               moveToMake.to.row, moveToMake.to.col, moveToMake.to.capture);
+                renderCheckers();
+            }
+        }
+
+        function getCheckersPossibleMoves(row, col) {
+            const checker = checkersBoard[row][col];
+            if (!checker) return [];
+            
+            const moves = [];
+            const directions = checker.king ? 
+                [[1,1], [1,-1], [-1,1], [-1,-1]] : 
+                checker.color === 'red' ? [[1,1], [1,-1]] : [[-1,1], [-1,-1]];
+            
+            // Проверка взятия
+            directions.forEach(([dr, dc]) => {
+                const jumpRow = row + dr;
+                const jumpCol = col + dc;
+                const landRow = row + 2 * dr;
+                const landCol = col + 2 * dc;
+                
+                if (landRow >= 0 && landRow < 8 && landCol >= 0 && landCol < 8) {
+                    const jumped = checkersBoard[jumpRow][jumpCol];
+                    const landing = checkersBoard[landRow][landCol];
+                    
+                    if (jumped && jumped.color !== checker.color && !landing) {
+                        moves.push({row: landRow, col: landCol, capture: {row: jumpRow, col: jumpCol}});
+                    }
+                }
+            });
+            
+            // Если есть взятие, возвращаем только ходы со взятием
+            if (moves.length > 0) return moves;
+            
+            // Обычные ходы
+            directions.forEach(([dr, dc]) => {
+                const newRow = row + dr;
+                const newCol = col + dc;
+                
+                if (newRow >= 0 && newRow < 8 && newCol >= 0 && newCol < 8) {
+                    if (!checkersBoard[newRow][newCol]) {
+                        moves.push({row: newRow, col: newCol});
+                    }
+                }
+            });
+            
+            return moves;
+        }
+
+        function updateCheckersInfo() {
+            const info = document.getElementById('checkers-info');
+            info.textContent = checkersCurrentPlayer === 'red' ? 'Ход красных' : 'Ход черных';
+        }
+
+        function setCheckersMode(mode) {
+            checkersMode = mode;
+            document.getElementById('checkers-pvp-btn').classList.toggle('active', mode === 'pvp');
+            document.getElementById('checkers-bot-btn').classList.toggle('active', mode === 'bot');
+            document.getElementById('checkers-side-selector').style.display = mode === 'bot' ? 'flex' : 'none';
+            initCheckers();
+            
+            // Если бот ходит первым
+            if (mode === 'bot' && checkersPlayerSide === 'black') {
+                setTimeout(makeCheckersBotMove, 500);
+            }
+        }
+        
+        function setCheckersSide(side) {
+            checkersPlayerSide = side;
+            document.getElementById('checkers-red-btn').classList.toggle('active', side === 'red');
+            document.getElementById('checkers-black-btn').classList.toggle('active', side === 'black');
+            initCheckers();
+            
+            // Если выбрали играть черными, бот делает первый ход
+            if (checkersMode === 'bot' && side === 'black') {
+                setTimeout(makeCheckersBotMove, 500);
+            }
+        }
+
+        // === УПРАВЛЕНИЕ ИГРАМИ ===
+        function switchGame(game) {
+            currentGame = game;
+            document.getElementById('chess-game').classList.toggle('active', game === 'chess');
+            document.getElementById('checkers-game').classList.toggle('active', game === 'checkers');
+        }
+
+        function resetGame() {
+            if (currentGame === 'chess') {
+                initChess();
+            } else {
+                initCheckers();
+            }
+        }
+
+        // Инициализация при загрузке
+        initChess();
+        initCheckers();
+    </script>
+</body>
+</html>
